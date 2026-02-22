@@ -1,0 +1,56 @@
+---
+- name: Enterprise Linux Hardening & Security Setup
+  hosts: localhost
+  become: yes
+  tasks:
+    - name: 1. Update and Upgrade System
+      apt:
+        update_cache: yes
+        upgrade: dist
+
+    - name: 2. SSH Hardening - Change Port and Disable Root Login
+      lineinfile:
+        path: /etc/ssh/sshd_config
+        regexp: "{{ item.regexp }}"
+        line: "{{ item.line }}"
+      loop:
+        - { regexp: '^#?Port', line: 'Port 2222' }
+        - { regexp: '^#?PermitRootLogin', line: 'PermitRootLogin no' }
+        - { regexp: '^#?PasswordAuthentication', line: 'PasswordAuthentication no' }
+        - { regexp: '^#?MaxAuthTries', line: 'MaxAuthTries 3' }
+
+    - name: 3. Configure UFW Firewall
+      ufw:
+        state: enabled
+        policy: deny
+        rule: allow
+        port: "{{ item }}"
+        proto: tcp
+      loop:
+        - '2222'  # New SSH Port
+        - '443'   # Wazuh Dashboard
+        - '1514'  # Wazuh Agent communication
+        - '1515'  # Wazuh Enrollment
+
+    - name: 4. Set Kernel Security Parameters (Sysctl)
+      sysctl:
+        name: "{{ item.key }}"
+        value: "{{ item.value }}"
+        state: present
+      with_dict:
+        "net.ipv4.conf.all.rp_filter": "1"
+        "net.ipv4.conf.all.accept_redirects": "0"
+        "net.ipv4.conf.all.log_martians": "1"
+
+    - name: 5. Install Security Auditing Tools
+      apt:
+        name: 
+          - lynis
+          - auditd
+          - fail2ban
+        state: present
+
+    - name: 6. Restart SSH Service
+      service:
+        name: ssh
+        state: restarted
